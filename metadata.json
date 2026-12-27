@@ -1,0 +1,6 @@
+{
+  "name": "RelayBoard",
+  "description": "A Kanban board for tracking team stories with drag-and-drop workflow columns and persistent PostgreSQL storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
