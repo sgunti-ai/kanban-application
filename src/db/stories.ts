@@ -782,3 +782,116 @@ export async function bulkDeleteStoriesForWorkspace(
 
   return deleted.map((row) => row.id);
 }
+
+export async function importStoriesForWorkspace(
+  workspaceId: number,
+  authorUserId: number,
+  inputs: StoryInput[],
+  actor?: ActivityActor,
+  stages?: BoardStage[]
+): Promise<Story[]> {
+  if (inputs.length === 0) return [];
+
+  const resolvedActor = buildActivityActor(actor);
+  const now = new Date();
+  const fallbackStage = stages?.[0]?.name ?? 'To Do';
+
+  const stageByLower = new Map<string, string>();
+  for (const stage of stages ?? []) {
+    stageByLower.set(stage.name.toLowerCase(), stage.name);
+  }
+
+  return db.transaction(async (tx) => {
+    // Atomically reserve a contiguous block of story key numbers for this workspace
+    const [wsCounter] = await tx
+      .update(workspaces)
+      .set({
+        nextStoryNumber: sql`${workspaces.nextStoryNumber} + ${inputs.length}`,
+      })
+      .where(eq(workspaces.id, workspaceId))
+      .returning({ nextStoryNumber: workspaces.nextStoryNumber });
+
+    if (!wsCounter) {
+      throw new Error('Workspace not found');
+    }
+
+    const startNum = wsCounter.nextStoryNumber - inputs.length;
+
+    // Fetch current max position per status so imported stories append to each column
+    const positionRows = await tx
+      .select({
+        status: stories.status,
+        maxPos: max(stories.position),
+      })
+      .from(stories)
+      .where(eq(stories.workspaceId, workspaceId))
+      .groupBy(stories.status);
+
+    const nextPosByStatus = new Map<string, number>();
+    for (const row of positionRows) {
+      const next = row.maxPos === null || row.maxPos === undefined ? 0 : Number(row.maxPos) + 1;
+      nextPosByStatus.set(row.status, next);
+    }
+
+    const rowsToInsert = inputs.map((input, idx) => {
+      const requestedStatus = (input.status ?? '').trim();
+      const canonicalStatus =
+        stageByLower.get(requestedStatus.toLowerCase()) ?? fallbackStage;
+
+      const position = nextPosByStatus.get(canonicalStatus) ?? 0;
+      nextPosByStatus.set(canonicalStatus, position + 1);
+
+      const dueDate =
+        input.dueDate && input.dueDate.trim().length > 0
+          ? input.dueDate.trim()
+          : null;
+      const done = isStageDone(canonicalStatus, stages);
+
+      return {
+        storyKey: `ST-${startNum + idx}`,
+        userId: authorUserId,
+        workspaceId,
+        title: input.title.trim().slice(0, 160),
+        description: input.description?.trim().slice(0, 4000) || null,
+        status: canonicalStatus,
+        assignee: input.assignee?.trim().slice(0, 100) || null,
+        priority: input.priority ?? null,
+        sprint: input.sprint?.trim().slice(0, 60) || null,
+        storyPoints:
+          typeof input.storyPoints === 'number' &&
+          Number.isFinite(input.storyPoints)
+            ? Math.max(0, Math.min(100, Math.round(input.storyPoints)))
+            : null,
+        dueDate,
+        subtasks: normalizeSubtasks(input.subtasks ?? []),
+        acceptanceCriteria: normalizeCriteria(input.acceptanceCriteria ?? []),
+        position,
+        completedAt: done ? now : null,
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+
+    const inserted = await tx.insert(stories).values(rowsToInsert).returning();
+
+    if (inserted.length > 0) {
+      await tx.insert(storyActivity).values(
+        inserted.map((row) => ({
+          storyId: row.id,
+          userId: authorUserId,
+          workspaceId,
+          entryType: 'activity',
+          authorName: resolvedActor.name,
+          authorEmail: resolvedActor.email,
+          authorPhotoUrl: resolvedActor.photoUrl,
+          body: 'imported this story from CSV',
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+    }
+
+    return inserted.map(serializeStory);
+  });
+}
+

@@ -114,7 +114,7 @@ export default function MultiSelectDropdown({
         : `${label} (${selectedCount})`;
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className={`relative ${open ? 'z-50' : ''}`}>
       <button
         type="button"
         onClick={handleToggleOpen}
@@ -144,7 +144,7 @@ export default function MultiSelectDropdown({
             transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
             role="menu"
             aria-label={`Filter by ${label}`}
-            className={`glass-modal absolute top-full mt-1.5 z-30 w-60 rounded-xl overflow-hidden ${
+            className={`glass-modal absolute top-full mt-1.5 z-50 w-60 rounded-xl overflow-hidden ${
               align === 'right' ? 'right-0' : 'left-0'
             }`}
           >

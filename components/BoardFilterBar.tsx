@@ -125,7 +125,7 @@ export default function BoardFilterBar({
     <div
       role="region"
       aria-label="Filter stories by team members and priority"
-      className="mb-4 glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5"
+      className="relative z-20 mb-4 glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
         <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 shrink-0">

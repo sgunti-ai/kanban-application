@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   Download,
+  Gauge,
   Kanban,
   Layers,
   LineChart,
@@ -20,6 +21,7 @@ import {
   Settings,
   SlidersHorizontal,
   Table2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -51,6 +53,7 @@ import StoriesTable from './StoriesTable.tsx';
 import MetricsView from './MetricsView.tsx';
 import StoryDrawer from './StoryDrawer.tsx';
 import BoardSettingsModal from './BoardSettingsModal.tsx';
+import ImportCsvModal from './ImportCsvModal.tsx';
 import WorkspaceSettingsView from './WorkspaceSettingsView.tsx';
 import MultiSelectDropdown, {
   type MultiSelectOption,
@@ -63,6 +66,7 @@ import DateRangeDropdown, {
   type DateRangeValue,
 } from './DateRangeDropdown.tsx';
 import TeamWorkloadWidget from './TeamWorkloadWidget.tsx';
+import TeamCapacityView from './TeamCapacityView.tsx';
 import SprintAnalyticsView from './SprintAnalyticsView.tsx';
 import BoardFilterBar from './BoardFilterBar.tsx';
 
@@ -72,6 +76,7 @@ type ViewMode =
   | 'table'
   | 'analytics'
   | 'burndown'
+  | 'capacity'
   | 'workload'
   | 'metrics'
   | 'settings';
@@ -131,6 +136,7 @@ export default function KanbanWorkspace() {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create');
@@ -148,6 +154,9 @@ export default function KanbanWorkspace() {
         : DEFAULT_BOARD_STAGES,
     [activeWorkspace]
   );
+
+  const canImportCsv =
+    activeWorkspace?.role === 'owner' || activeWorkspace?.role === 'admin';
 
   const showNotice = useCallback((message: string) => {
     setNotice(message);
@@ -1019,6 +1028,12 @@ export default function KanbanWorkspace() {
       icon: LineChart,
     },
     {
+      id: 'capacity',
+      label: 'Team Capacity',
+      shortLabel: 'Capacity',
+      icon: Gauge,
+    },
+    {
       id: 'workload',
       label: 'Team Workload',
       shortLabel: 'Workload',
@@ -1039,11 +1054,13 @@ export default function KanbanWorkspace() {
           ? 'Table'
           : viewMode === 'analytics' || viewMode === 'burndown'
             ? 'Sprint Analytics'
-            : viewMode === 'workload'
-              ? 'Team Workload'
-              : viewMode === 'settings'
-                ? 'Settings'
-                : 'Metrics';
+            : viewMode === 'capacity'
+              ? 'Team Capacity'
+              : viewMode === 'workload'
+                ? 'Team Workload'
+                : viewMode === 'settings'
+                  ? 'Settings'
+                  : 'Metrics';
 
   const viewSubtitle =
     viewMode === 'board'
@@ -1056,11 +1073,13 @@ export default function KanbanWorkspace() {
           ? 'Bulk edit stages, sprints, assignees, and priorities'
           : viewMode === 'analytics' || viewMode === 'burndown'
             ? 'Track velocity, completed points, and day-by-day active sprint burndown'
-            : viewMode === 'workload'
-              ? 'Balance story points and capacity across teammates'
-              : viewMode === 'settings'
-                ? 'Manage workspace members, invites, and workflow stages'
-                : 'Overview of team throughput, priorities, and completion';
+            : viewMode === 'capacity'
+              ? 'Visualize story point allocation and balance workload for the active sprint'
+              : viewMode === 'workload'
+                ? 'Balance story points and capacity across teammates'
+                : viewMode === 'settings'
+                  ? 'Manage workspace members, invites, and workflow stages'
+                  : 'Overview of team throughput, priorities, and completion';
 
   const mobileDrawerContent = (
     <div className="flex flex-col h-full glass-chrome border-r border-white/60">
@@ -1259,7 +1278,7 @@ export default function KanbanWorkspace() {
 
       <div className="w-full max-w-[1440px] mx-auto flex flex-col gap-4 flex-1">
         {/* Top Floating Spatial Capsule Bar */}
-        <header className="spatial-capsule rounded-full h-14 px-2.5 sm:px-3.5 flex items-center justify-between gap-3 sticky top-3 z-30">
+        <header className="spatial-capsule rounded-full h-14 px-2.5 sm:px-3.5 flex items-center justify-between gap-3 sticky top-3 z-40">
           {/* Left: Mobile trigger + Avatar + Welcome + Workspace switcher */}
           <div className="flex items-center gap-2.5 min-w-0 shrink-0 relative">
             <button
@@ -1432,9 +1451,11 @@ export default function KanbanWorkspace() {
           {/* Detached Floating Vertical Icon Rail */}
           <aside
             aria-label="Primary navigation"
-            className="hidden lg:flex flex-col items-center gap-1.5 spatial-capsule rounded-full py-2.5 px-2 sticky top-22 z-20 shrink-0"
+            className="hidden lg:flex flex-col items-center gap-1.5 spatial-capsule rounded-full py-2.5 px-2 sticky top-22 z-30 shrink-0"
           >
-            {navItems.slice(0, 6).map((item) => {
+            {navItems
+              .filter((item) => item.id !== 'settings')
+              .map((item) => {
               const Icon = item.icon;
               const active = viewMode === item.id;
               return (
@@ -1548,6 +1569,18 @@ export default function KanbanWorkspace() {
                   </div>
                 )}
 
+                {canImportCsv && (isBoardOrTable || viewMode === 'backlog') && (
+                  <button
+                    type="button"
+                    onClick={() => setImportModalOpen(true)}
+                    disabled={isLoadingStories}
+                    className="btn-glass inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-full disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Import CSV</span>
+                  </button>
+                )}
+
                 {isBoardOrTable && (
                   <button
                     type="button"
@@ -1650,7 +1683,7 @@ export default function KanbanWorkspace() {
             )}
 
             {isBoardOrTable && (
-              <div className="mb-5 flex flex-col gap-2.5">
+              <div className="relative z-30 mb-5 flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex md:hidden relative w-full">
                     <Search
@@ -1952,6 +1985,31 @@ export default function KanbanWorkspace() {
             />
           )}
 
+          {viewMode === 'capacity' && (
+            <TeamCapacityView
+              key={activeWorkspace?.id ?? 'default'}
+              workspaceId={activeWorkspace?.id ?? null}
+              stories={stories}
+              stages={stages}
+              knownSprints={knownSprints}
+              knownAssignees={knownAssignees}
+              activeSprint={activeSprint}
+              isLoading={isLoadingStories}
+              onSelectStory={openEditDrawer}
+              onViewMemberOnBoard={(assigneeKey, sprintName) => {
+                setAssigneeFilters([assigneeKey]);
+                if (sprintName) {
+                  setBoardScope('all');
+                  setSprintFilters([sprintName]);
+                } else {
+                  setBoardScope('all');
+                  setSprintFilters([]);
+                }
+                setViewMode('board');
+              }}
+            />
+          )}
+
           {viewMode === 'workload' && (
             <TeamWorkloadWidget
               stories={stories}
@@ -2124,6 +2182,22 @@ export default function KanbanWorkspace() {
           onWorkspaceUpdated={handleWorkspaceUpdated}
           onOpenFullSettings={() => setViewMode('settings')}
           onNotice={showNotice}
+        />
+      )}
+
+      {canImportCsv && activeWorkspace && (
+        <ImportCsvModal
+          key={activeWorkspace.id}
+          isOpen={importModalOpen}
+          stages={stages}
+          onClose={() => setImportModalOpen(false)}
+          onImported={(created) => {
+            setStories((prev) => [...prev, ...created]);
+            showNotice(
+              `Imported ${created.length} ${created.length === 1 ? 'story' : 'stories'}`
+            );
+            setImportModalOpen(false);
+          }}
         />
       )}
 

@@ -188,7 +188,7 @@ export default function DateRangeDropdown({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className={`relative ${open ? 'z-50' : ''}`}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -224,7 +224,7 @@ export default function DateRangeDropdown({
             transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-label="Filter stories by due date range"
-            className={`glass-modal absolute top-full mt-1.5 z-30 w-64 rounded-xl overflow-hidden ${
+            className={`glass-modal absolute top-full mt-1.5 z-50 w-64 rounded-xl overflow-hidden ${
               align === 'right' ? 'right-0' : 'left-0'
             }`}
           >

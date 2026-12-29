@@ -243,6 +243,13 @@ export const bulkStoriesSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
+export const importStoriesSchema = z.object({
+  stories: z
+    .array(createStorySchema)
+    .min(1, 'At least one story is required to import')
+    .max(200, 'You can import up to 200 stories at a time'),
+});
+
 export const createWorkspaceSchema = z.object({
   name: z
     .string()
